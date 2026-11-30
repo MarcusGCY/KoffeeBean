@@ -31,6 +31,7 @@ import { applyLaunchConfigs, applyLaunchesToPartners, resolveProductPage } from 
 import { builtinLaunch as builtinPackage } from "@/lib/demo/launch-packages";
 import { PL20055_SIGNAL, builtinLaunch } from "@/lib/demo/pl-20055-package";
 import { PL20068_ECONOMICS, PL20068_RANGING, PL20068_SIGNAL } from "@/lib/demo/pl-20068-package";
+import { PL20084_DC_RESERVE, PL20084_ECONOMICS, PL20084_RANGING, PL20084_SIGNAL } from "@/lib/demo/pl-20084-package";
 import { loadScenario } from "@/lib/demo/scenario";
 import { storefrontView } from "@/lib/demo/storefront";
 import { partnerOffers } from "@/lib/demo/yuu-partners";
@@ -341,7 +342,7 @@ describe("POST and GET /api/demo/pelita/launch", () => {
 
     const list = await getLaunch(bearer("https://x.test/api/demo/pelita/launch"));
     const listed = (await list.json()) as { launches: { sku: string }[] };
-    expect(listed.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "WEB-1"]);
+    expect(listed.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20084", "WEB-1"]);
 
     expect((await getLaunch(bearer("https://x.test/api/demo/pelita/launch?sku=MISSING"))).status).toBe(404);
     expect((await getLaunch(bearer("https://x.test/api/demo/pelita/launch?sku=bad sku"))).status).toBe(400);
@@ -459,7 +460,7 @@ describe("shelf visibility and reset", () => {
 
     const list = await getLaunch(bearer("https://x.test/api/demo/pelita/launch"));
     const body = (await list.json()) as { launches: { sku: string; status: string; isLive: boolean; goLiveAt: string | null }[] };
-    expect(body.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068"]);
+    expect(body.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20084"]);
     expect(body.launches[0]).toMatchObject({
       status: "scheduled",
       isLive: false,
@@ -884,5 +885,162 @@ describe("PL-20068 Zinc 25 mg launch package (Signal 107)", () => {
     const ops = html(await Ops());
     expect(ops).toContain("Signal 107 · automated DFI Operation Team handoff");
     expect(ops).toContain("Draft only — do not send");
+  });
+});
+
+describe("PL-20084 Vitamin B Complex 90 Tablets launch package (Signal 111)", () => {
+  const GO_LIVE = "2026-12-04T09:00:00+08:00";
+
+  it("keeps Signal 111 ops-only and publishes the regular shelf price only", async () => {
+    expect(PL20084_SIGNAL).toEqual({
+      id: 111,
+      label: "Signal 111",
+      handoff: "automated DFI Operation Team handoff",
+      supplier: "Evergreen Nutrition",
+      erp: "Pelita ERP",
+      erpRow: 7,
+    });
+    expect(PL20068_SIGNAL.erpRow).toBe(6);
+    expect(builtinLaunch("PL-20084")).toBeNull();
+    expect(builtinPackage("PL-20055")).toEqual(builtinLaunch("PL-20055"));
+
+    const config = builtinPackage("PL-20084")!;
+    expect(config).toMatchObject({
+      sku: "PL-20084",
+      title: "Vitamin B Complex, 90 Tablets",
+      subtitle: "A daily vitamin B complex from Evergreen Nutrition. 90 tablets per bottle.",
+      longCopy: "Vitamin B Complex in a 90-tablet bottle. Now at Eastlink Grocery.",
+      bullets: ["90 tablets per bottle", "Take as directed on the label"],
+      size: "90 Tablets",
+      supplier: "Evergreen Nutrition",
+      imageUrl: "/images/pelita/PL-20084.png",
+      shelfPriceCents: 1650,
+      status: "scheduled",
+      goLiveAt: GO_LIVE,
+      stores: ["Eastlink Grocery · 10 units"],
+    });
+    expect(JSON.stringify(config)).not.toMatch(/Signal 111|erpRow|Pelita ERP|DFI Operation|Jurong|Coral Bay/);
+    expect(JSON.stringify(config)).not.toMatch(/\b(clinical|cure|treat|prevent|immune|immunity|certified|doctor|energy)\b/i);
+    expect(JSON.stringify(config)).not.toMatch(/\d\s?(mg|mcg|µg|iu)\b/i);
+    expect(config.promo).toBeUndefined();
+    expect(config.memberOffer).toBeUndefined();
+    expect(JSON.stringify(config)).not.toMatch(/14\.50|1450|member|promo|usual|limit|Dec\b|Targeted|New at Eastlink/i);
+    expect(JSON.stringify(PL20084_ECONOMICS)).not.toMatch(/promo|1450|1330/);
+
+    expect(PL20084_ECONOMICS).toMatchObject({
+      gstPct: 9,
+      unitCostExGstCents: 950,
+      unitCostInclGstCents: 1036,
+      regular: { inclGstCents: 1650, exGstCents: 1514, gpCents: 564, gpPct: 37.2 },
+    });
+    expect(Math.round(950 * 1.09)).toBe(1036);
+    expect(Math.round(1650 / 1.09)).toBe(1514);
+    expect(1514 - 950).toBe(564);
+    expect(Math.round(((1650 / 1.09 - 950) / (1650 / 1.09)) * 1000) / 10).toBe(37.2);
+
+    expect(PL20084_RANGING).toMatchObject({ "eastlink-grocery": 10, "dc-reserve": 2, "harbour-mart": 0, "ridge-pharmacy": 0, "pelita-sg": 0, "northshore-wellness": 0, online: 0 });
+    expect(PL20084_DC_RESERVE).toEqual({ units: 2, location: "DFI Singapore DC / Jurong" });
+  });
+
+  it("leaves the catalogue supplier alone while the launch config overrides it", async () => {
+    const item = loadScenario().catalogue.find((row) => row.id === "PL-20084")!;
+    expect(item.supplier).toBe("Coral Bay Nutrition");
+    expect(builtinPackage("PL-20084")!.supplier).toBe("Evergreen Nutrition");
+  });
+
+  it("ships the packshot image byte for byte", async () => {
+    const { createHash } = await import("node:crypto");
+    const bytes = readFileSync(path.join(ROOT, "public/images/pelita/PL-20084.png"));
+    expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    expect(bytes.readUInt32BE(16)).toBe(1024);
+    expect(bytes.readUInt32BE(20)).toBe(1024);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe("c955777ebba96c929732c13f26da14026616f8b2c13674e34feacd4743950a45");
+    const source = readFileSync(path.join(ROOT, "src/lib/demo/pl-20084-package.ts"), "utf8");
+    expect(source).not.toMatch(/14\.50|1450|memberPriceCents|member_price|DRAFT_PUSH|New at Eastlink/);
+    expect(source).toContain("illustrative Pelita Wellness packaging, not supplier photography");
+  });
+
+  it("previews on the PDP for shoppers without any signal metadata and stays hidden until go-live", async () => {
+    await expect(productPage("PL-20084")).rejects.toMatchObject({ digest: expect.stringContaining("404") });
+
+    const preview = html(await productPage("PL-20084", true));
+    expect(preview).toContain("Vitamin B Complex, 90 Tablets");
+    expect(preview).toContain("A daily vitamin B complex from Evergreen Nutrition. 90 tablets per bottle.");
+    expect(preview).toContain("Vitamin B Complex in a 90-tablet bottle. Now at Eastlink Grocery.");
+    expect(preview).toContain("90 tablets per bottle");
+    expect(preview).toContain("Take as directed on the label");
+    expect(preview).toContain("Evergreen Nutrition");
+    expect(preview).not.toContain("Coral Bay");
+    expect(preview).toContain("S$16.50");
+    expect(preview).toContain("S$15.14 ex GST");
+    for (const gone of ["14.50", "13.30", "usual", "intro price", "Intro Price", "Member S$", "limit 2", "Limit 2", "Promo window", "data-promo", "Targeted", "18 Dec"]) {
+      expect(preview).not.toContain(gone);
+    }
+    expect(preview).toContain("Scheduled to go live 04 Dec 2026, 09:00 SGT");
+    expect(preview).toContain('src="/images/pelita/PL-20084.png"');
+    expect(preview).toContain("data-product-image");
+    expect(preview).toContain('data-store="Eastlink Grocery · 10 units"');
+    expect((preview.match(/data-store=/g) ?? []).length).toBe(1);
+    for (const hidden of ["Harbour Mart", "Ridge Pharmacy", "Pelita Singapore", "Northshore Wellness", "Online ·", "DC reserve", "Jurong"]) {
+      expect(preview).not.toContain(hidden);
+    }
+    expect(preview).not.toContain("Signal 111");
+    expect(preview).not.toContain("Pelita ERP");
+    expect(preview).not.toContain("DFI Operation");
+    expect(preview).not.toContain("row 7");
+    expect(preview).not.toContain("New at Eastlink Grocery");
+    expect(preview).not.toContain("yuu intro price");
+  });
+
+  it("shows all three packages on ops with ops-only Signal 111, no promo or push draft, and Go live now", async () => {
+    const Ops = (await import("@/app/demo/pelita/ops/page")).default;
+    const ops = html(await Ops());
+    for (const sku of ["PL-20055", "PL-20068", "PL-20084"]) expect(ops).toContain(`data-launch-sku="${sku}"`);
+    expect(ops).toContain("Signal 101 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 5");
+    expect(ops).toContain("Signal 107 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 6");
+    expect(ops).toContain('data-signal="111"');
+    expect(ops).toContain("Signal 111 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 7");
+    expect(ops).toContain("Vitamin B Complex, 90 Tablets");
+    expect(ops).toContain("Go-live 04 Dec 2026, 09:00 SGT");
+    expect(ops).toContain('data-go-live="PL-20084"');
+    expect(ops).toContain('href="/pelita/product/PL-20084?preview=1"');
+    expect(ops).toContain("S$16.50 incl. 9% GST (S$15.14 ex GST)");
+
+    const rowStart = ops.indexOf('data-launch-sku="PL-20084"');
+    const row = ops.slice(rowStart, ops.indexOf("</li>", rowStart));
+    expect(row).toContain("Evergreen Nutrition");
+    expect(row).not.toContain("Coral Bay");
+    expect(row).toContain("S$16.50");
+    for (const gone of ["14.50", "13.30", "usual", "ntro price", "Limit 2", "limit 2", "Promo window", "data-draft-push", "Draft only", "New at Eastlink", "Targeted"]) {
+      expect(row).not.toContain(gone);
+    }
+    expect(ops).not.toMatch(/<button[^>]*>[^<]*Send/);
+    expect(readFileSync(path.join(ROOT, "src/lib/demo/pl-20084-package.ts"), "utf8")).not.toMatch(/fetch\(|sendPush|webpush/i);
+  });
+
+  it("goes live now from ops and then shows to shoppers with no signal metadata", async () => {
+    const published = await goLiveRoute(demoPost("https://x.test/api/demo/pelita/ops/go-live", { sku: "PL-20084" }));
+    expect(published.status).toBe(200);
+    expect(await published.json()).toMatchObject({ ok: true, sku: "PL-20084", status: "live", isLive: true, goLiveAt: GO_LIVE });
+    expect((JSON.parse(store.get("kb:demo:pelita:launch:PL-20084")!) as LaunchConfig).status).toBe("live");
+    expect(store.has("kb:demo:pelita:launch:PL-20055")).toBe(false);
+    expect(store.has("kb:demo:pelita:launch:PL-20068")).toBe(false);
+
+    const live = html(await productPage("PL-20084"));
+    expect(live).toContain('data-pdp-state="live"');
+    expect(live).toContain("Vitamin B Complex, 90 Tablets");
+    expect(live).toContain("S$16.50");
+    expect(live).not.toContain("14.50");
+    expect(live).not.toContain("data-promo");
+    expect(live).toContain('src="/images/pelita/PL-20084.png"');
+    expect(live).not.toContain("data-preview-banner");
+    expect(live).not.toContain("Signal 111");
+    expect(live).not.toContain("Pelita ERP");
+
+    const Ops = (await import("@/app/demo/pelita/ops/page")).default;
+    const ops = html(await Ops());
+    expect(ops).toContain("Signal 111 · automated DFI Operation Team handoff");
+    const afterStart = ops.indexOf('data-launch-sku="PL-20084"');
+    expect(ops.slice(afterStart, ops.indexOf("</li>", afterStart))).not.toContain("14.50");
   });
 });
