@@ -3,13 +3,56 @@
 import { useState } from "react";
 import { OPS_PATH } from "@/lib/demo/audit-links";
 import { goLiveNowRequest } from "@/lib/demo/launch-client";
-import type { LaunchScheduleRow } from "@/lib/demo/launch";
+import type { AdditiveAllocation, LaunchScheduleRow } from "@/lib/demo/launch";
 
 const STATUS_CLASS = {
   draft: "bg-line-2 text-ink",
   scheduled: "bg-promo text-ink",
   live: "bg-success-50 text-success-text",
 } as const;
+
+function money(cents: number): string {
+  return `S$${(cents / 100).toFixed(2)}`;
+}
+
+/** Additive ops-only allocation. The locked package above it is unchanged; this block never replaces it. */
+function AllocationAdd({ allocation }: { allocation: AdditiveAllocation }) {
+  const { signal, economics } = allocation;
+  const added = allocation.lines.filter((line) => line.addUnits > 0);
+  const unchanged = allocation.lines.filter((line) => line.addUnits === 0);
+  return (
+    <div
+      data-allocation={signal.id}
+      data-signal-add={signal.id}
+      className="mt-2 max-w-3xl rounded-md border border-line-2 bg-[#f8fafc] px-4 py-3"
+    >
+      <p className="text-base font-extrabold">
+        Additional allocation: {signal.label} · {signal.handoff} · {signal.supplier} / {signal.erp} row {signal.erpRow}
+      </p>
+      <p className="mt-1 text-base text-ink-2">{allocation.note} Ops only.</p>
+      <ul className="mt-2 flex flex-col gap-1 text-base text-ink-2">
+        {added.map((line) => (
+          <li key={line.key} data-allocation-line={line.key}>
+            <span className="font-bold">
+              {line.store} +{line.addUnits}
+            </span>
+            {line.location ? ` (${line.location})` : ""} · Signal 101 lock {line.lockUnits} + Signal 119 add {line.addUnits} = {line.totalUnits}
+          </li>
+        ))}
+        {unchanged.map((line) => (
+          <li key={line.key} data-allocation-line={line.key}>
+            {line.store} +0 · Signal 101 lock {line.lockUnits} + Signal 119 add 0 = {line.totalUnits}
+          </li>
+        ))}
+      </ul>
+      <p data-allocation-economics className="mt-2 text-base text-ink-2">
+        Cost {money(economics.costExGstCents)} ex GST. Shelf {money(economics.shelfInclGstCents)} incl. GST ({money(economics.shelfExGstCents)} ex, GP{" "}
+        {money(economics.gpCents)}, {economics.gpPct}%). No launch promo on this add.
+      </p>
+      <p data-allocation-window className="mt-1 text-base text-ink-2">{allocation.window}</p>
+    </div>
+  );
+}
 
 /** Ops list of Redis launch configs. Go live now is a same-origin demo action. */
 export function PelitaLaunchSchedule({ rows }: { rows: LaunchScheduleRow[] }) {
@@ -57,6 +100,7 @@ export function PelitaLaunchSchedule({ rows }: { rows: LaunchScheduleRow[] }) {
                   {row.signal.label} · {row.signal.handoff} · {row.signal.supplier} / {row.signal.erp} row {row.signal.erpRow}
                 </p>
               )}
+              {row.allocationAdd && <AllocationAdd allocation={row.allocationAdd} />}
               {row.priceNote && <p data-price-note className="mt-2 max-w-3xl text-base text-ink-2">{row.priceNote}</p>}
               {row.draftPush && (
                 <aside data-draft-push className="mt-3 rounded-md border border-dashed border-ink bg-[#f8fafc] px-4 py-3">
