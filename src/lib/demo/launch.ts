@@ -283,6 +283,29 @@ export type LaunchSignalMeta = {
   erpRow: number;
 };
 
+/** Ops-only additive trial allocation shown beside a launch row. Not a LaunchConfig and never shopper-facing. */
+export type AdditiveAllocation = {
+  signal: LaunchSignalMeta;
+  note: string;
+  window: string;
+  lines: {
+    key: string;
+    store: string;
+    location: string | null;
+    addUnits: number;
+    lockUnits: number;
+    totalUnits: number;
+  }[];
+  economics: {
+    costExGstCents: number;
+    shelfInclGstCents: number;
+    shelfExGstCents: number;
+    gpCents: number;
+    gpPct: number;
+    promo: null;
+  };
+};
+
 export type LaunchScheduleRow = {
   sku: string;
   title: string;
@@ -296,6 +319,7 @@ export type LaunchScheduleRow = {
   draftPush?: DraftPush | null;
   priceNote?: string | null;
   signal?: LaunchSignalMeta | null;
+  allocationAdd?: AdditiveAllocation | null;
 };
 
 export function toScheduleRow(config: LaunchConfig, now = Date.now()): LaunchScheduleRow {

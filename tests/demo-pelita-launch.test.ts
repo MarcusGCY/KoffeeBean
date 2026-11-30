@@ -1,5 +1,6 @@
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,6 +31,11 @@ import {
 import { applyLaunchConfigs, applyLaunchesToPartners, resolveProductPage } from "@/lib/demo/launch-view";
 import { builtinLaunch as builtinPackage } from "@/lib/demo/launch-packages";
 import { PL20055_SIGNAL, builtinLaunch } from "@/lib/demo/pl-20055-package";
+import {
+  PL20055_SIGNAL_119,
+  PL20055_SIGNAL_119_ECONOMICS,
+  signal119Allocation,
+} from "@/lib/demo/pl-20055-signal-119";
 import { PL20068_ECONOMICS, PL20068_RANGING, PL20068_SIGNAL } from "@/lib/demo/pl-20068-package";
 import {
   PL20071_DC_RESERVE,
@@ -39,6 +45,7 @@ import {
   PL20071_SIGNAL,
 } from "@/lib/demo/pl-20071-package";
 import { PL20084_DC_RESERVE, PL20084_ECONOMICS, PL20084_RANGING, PL20084_SIGNAL } from "@/lib/demo/pl-20084-package";
+import { PL80041_DC_RESERVE, PL80041_ECONOMICS, PL80041_RANGING, PL80041_SIGNAL } from "@/lib/demo/pl-80041-package";
 import { loadScenario } from "@/lib/demo/scenario";
 import { storefrontView } from "@/lib/demo/storefront";
 import { partnerOffers } from "@/lib/demo/yuu-partners";
@@ -349,7 +356,7 @@ describe("POST and GET /api/demo/pelita/launch", () => {
 
     const list = await getLaunch(bearer("https://x.test/api/demo/pelita/launch"));
     const listed = (await list.json()) as { launches: { sku: string }[] };
-    expect(listed.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20071", "PL-20084", "WEB-1"]);
+    expect(listed.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20071", "PL-20084", "PL-80041", "WEB-1"]);
 
     expect((await getLaunch(bearer("https://x.test/api/demo/pelita/launch?sku=MISSING"))).status).toBe(404);
     expect((await getLaunch(bearer("https://x.test/api/demo/pelita/launch?sku=bad sku"))).status).toBe(400);
@@ -467,7 +474,7 @@ describe("shelf visibility and reset", () => {
 
     const list = await getLaunch(bearer("https://x.test/api/demo/pelita/launch"));
     const body = (await list.json()) as { launches: { sku: string; status: string; isLive: boolean; goLiveAt: string | null }[] };
-    expect(body.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20071", "PL-20084"]);
+    expect(body.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20071", "PL-20084", "PL-80041"]);
     expect(body.launches[0]).toMatchObject({
       status: "scheduled",
       isLive: false,
@@ -1002,7 +1009,7 @@ describe("PL-20084 Vitamin B Complex 90 Tablets launch package (Signal 111)", ()
   it("shows all three packages on ops with ops-only Signal 111, no promo or push draft, and Go live now", async () => {
     const Ops = (await import("@/app/demo/pelita/ops/page")).default;
     const ops = html(await Ops());
-    for (const sku of ["PL-20055", "PL-20068", "PL-20084"]) expect(ops).toContain(`data-launch-sku="${sku}"`);
+    for (const sku of ["PL-20055", "PL-20068", "PL-20084", "PL-80041", "PL-20071"]) expect(ops).toContain(`data-launch-sku="${sku}"`);
     expect(ops).toContain("Signal 101 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 5");
     expect(ops).toContain("Signal 107 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 6");
     expect(ops).toContain('data-signal="111"');
@@ -1049,6 +1056,325 @@ describe("PL-20084 Vitamin B Complex 90 Tablets launch package (Signal 111)", ()
     expect(ops).toContain("Signal 111 · automated DFI Operation Team handoff");
     const afterStart = ops.indexOf('data-launch-sku="PL-20084"');
     expect(ops.slice(afterStart, ops.indexOf("</li>", afterStart))).not.toContain("14.50");
+  });
+});
+
+describe("PL-80041 Collagen Peptides Powder 300 g launch package (Signal 115)", () => {
+  const GO_LIVE = "2026-12-04T09:00:00+08:00";
+
+  it("keeps Signal 115 ops-only and publishes the regular shelf price only", async () => {
+    expect(PL80041_SIGNAL).toEqual({
+      id: 115,
+      label: "Signal 115",
+      handoff: "automated DFI Operation Team handoff",
+      supplier: "Calmleaf Wellness",
+      erp: "Pelita ERP",
+      erpRow: 8,
+    });
+    expect(PL20084_SIGNAL.erpRow).toBe(7);
+    expect(builtinLaunch("PL-80041")).toBeNull();
+    expect(builtinPackage("PL-20084")!.supplier).toBe("Evergreen Nutrition");
+
+    const config = builtinPackage("PL-80041")!;
+    expect(config).toMatchObject({
+      sku: "PL-80041",
+      title: "Collagen Peptides Powder, 300 g",
+      subtitle: "Collagen peptides powder from Calmleaf Wellness. 300 g per pouch.",
+      longCopy: "Collagen Peptides powder in a 300 g pouch. Now at Harbour Mart, Ridge Pharmacy and Eastlink Grocery.",
+      bullets: ["300 g per pouch", "Take as directed on the label"],
+      size: "300 g",
+      supplier: "Calmleaf Wellness",
+      imageUrl: "/images/pelita/PL-80041.png",
+      shelfPriceCents: 4290,
+      status: "scheduled",
+      goLiveAt: GO_LIVE,
+      stores: ["Harbour Mart · 4 units", "Ridge Pharmacy · 3 units", "Eastlink Grocery · 3 units"],
+    });
+    expect(JSON.stringify(config)).not.toMatch(/Signal 115|erpRow|Pelita ERP|DFI Operation|Jurong|Evergreen|Coral Bay/);
+    expect(JSON.stringify(config)).not.toMatch(/\b(skin|joint|hair|beauty|clinical|cure|treat|prevent|certified|doctor|energy|flavour|type)\b/i);
+    expect(config.promo).toBeUndefined();
+    expect(config.memberOffer).toBeUndefined();
+    expect(JSON.stringify(config)).not.toMatch(/member|promo|intro|usual|limit|Dec\b|Targeted|New at Harbour|draft|push/i);
+    expect(JSON.stringify(PL80041_ECONOMICS)).not.toMatch(/promo/);
+
+    expect(PL80041_ECONOMICS).toMatchObject({
+      gstPct: 9,
+      unitCostExGstCents: 2455,
+      unitCostInclGstCents: 2676,
+      regular: { inclGstCents: 4290, exGstCents: 3936, gpCents: 1481, gpPct: 37.6 },
+    });
+    expect(Math.round(2455 * 1.09)).toBe(2676);
+    expect(Math.round(4290 / 1.09)).toBe(3936);
+    expect(3936 - 2455).toBe(1481);
+    expect(Math.round(((4290 / 1.09 - 2455) / (4290 / 1.09)) * 1000) / 10).toBe(37.6);
+
+    expect(PL80041_RANGING).toMatchObject({ "harbour-mart": 4, "ridge-pharmacy": 3, "eastlink-grocery": 3, "dc-reserve": 2, "pelita-sg": 0, "northshore-wellness": 0, online: 0 });
+    expect(PL80041_DC_RESERVE).toEqual({ units: 2, location: "DFI Singapore DC / Jurong" });
+  });
+
+  it("leaves the catalogue record alone and uses Calmleaf Wellness from the launch config", async () => {
+    const item = loadScenario().catalogue.find((row) => row.id === "PL-80041")!;
+    expect(item.supplier).toBe("Calmleaf Wellness");
+    expect(item.price).toBe(42.9);
+    expect(item.stock).toEqual({ status: "unlisted", qty: 0 });
+    expect(builtinPackage("PL-80041")!.supplier).toBe("Calmleaf Wellness");
+  });
+
+  it("ships the packshot image byte for byte", async () => {
+    const { createHash } = await import("node:crypto");
+    const bytes = readFileSync(path.join(ROOT, "public/images/pelita/PL-80041.png"));
+    expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    expect(bytes.readUInt32BE(16)).toBe(1024);
+    expect(bytes.readUInt32BE(20)).toBe(1024);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe("298e934237c363e43db627caffd665778e83f30c16a9c03452d2fab81c09b33c");
+    const source = readFileSync(path.join(ROOT, "src/lib/demo/pl-80041-package.ts"), "utf8");
+    expect(source).not.toMatch(/memberPriceCents|member_price|DRAFT_PUSH|New at Harbour/);
+    expect(source).toContain("illustrative Pelita Wellness pouch, not Calmleaf supplier photography");
+  });
+
+  it("previews on the PDP for shoppers without any signal metadata and stays hidden until go-live", async () => {
+    await expect(productPage("PL-80041")).rejects.toMatchObject({ digest: expect.stringContaining("404") });
+
+    const preview = html(await productPage("PL-80041", true));
+    expect(preview).toContain("Collagen Peptides Powder, 300 g");
+    expect(preview).toContain("Collagen peptides powder from Calmleaf Wellness. 300 g per pouch.");
+    expect(preview).toContain("Collagen Peptides powder in a 300 g pouch. Now at Harbour Mart, Ridge Pharmacy and Eastlink Grocery.");
+    expect(preview).toContain("300 g per pouch");
+    expect(preview).toContain("Take as directed on the label");
+    expect(preview).toContain("Calmleaf Wellness");
+    expect(preview).toContain("S$42.90");
+    expect(preview).toContain("S$39.36 ex GST");
+    for (const gone of ["usual", "intro price", "Intro Price", "Member S$", "limit 2", "Limit 2", "Promo window", "data-promo", "Targeted", "18 Dec", "New at Harbour", "yuu intro price"]) {
+      expect(preview).not.toContain(gone);
+    }
+    const main = preview.slice(preview.indexOf("<main"));
+    expect(main.match(/S\$\d+\.\d{2}/g)!.filter((price) => price !== "S$42.90" && price !== "S$39.36")).toEqual([]);
+    expect(preview).toContain("Scheduled to go live 04 Dec 2026, 09:00 SGT");
+    expect(preview).toContain('src="/images/pelita/PL-80041.png"');
+    expect(preview).toContain("data-product-image");
+    expect(preview).toContain('data-store="Harbour Mart · 4 units"');
+    expect(preview).toContain('data-store="Ridge Pharmacy · 3 units"');
+    expect(preview).toContain('data-store="Eastlink Grocery · 3 units"');
+    expect((preview.match(/data-store=/g) ?? []).length).toBe(3);
+    for (const hidden of ["Pelita Singapore", "Northshore Wellness", "Online ·", "DC reserve", "Jurong"]) {
+      expect(preview).not.toContain(hidden);
+    }
+    expect(preview).not.toContain("Signal 115");
+    expect(preview).not.toContain("Pelita ERP");
+    expect(preview).not.toContain("DFI Operation");
+    expect(preview).not.toContain("row 8");
+    expect(preview).not.toMatch(/Evergreen|Coral Bay/);
+  });
+
+  it("shows all four packages on ops with ops-only Signal 115, no promo or push draft, and Go live now", async () => {
+    const Ops = (await import("@/app/demo/pelita/ops/page")).default;
+    const ops = html(await Ops());
+    expect(ops).toContain('data-launch-sku="PL-80041"');
+    expect(ops).toContain('data-signal="115"');
+    expect(ops).toContain("Signal 115 · automated DFI Operation Team handoff · Calmleaf Wellness / Pelita ERP row 8");
+    expect(ops).toContain("Collagen Peptides Powder, 300 g");
+    expect(ops).toContain('data-go-live="PL-80041"');
+    expect(ops).toContain('href="/pelita/product/PL-80041?preview=1"');
+    expect(ops).toContain("S$42.90 incl. 9% GST (S$39.36 ex GST). Regular shelf price, no promotion.");
+
+    const rowStart = ops.indexOf('data-launch-sku="PL-80041"');
+    const row = ops.slice(rowStart, ops.indexOf("</li>", rowStart));
+    expect(row).toContain("Calmleaf Wellness");
+    expect(row).toContain("S$42.90");
+    for (const gone of ["usual", "ntro price", "Limit 2", "limit 2", "Promo window", "data-draft-push", "Draft only", "New at Harbour", "Targeted", "Member S$"]) {
+      expect(row).not.toContain(gone);
+    }
+    expect(ops).not.toMatch(/<button[^>]*>[^<]*Send/);
+    expect(readFileSync(path.join(ROOT, "src/lib/demo/pl-80041-package.ts"), "utf8")).not.toMatch(/fetch\(|sendPush|webpush/i);
+  });
+
+  it("goes live now from ops and then shows to shoppers with no signal metadata", async () => {
+    const published = await goLiveRoute(demoPost("https://x.test/api/demo/pelita/ops/go-live", { sku: "PL-80041" }));
+    expect(published.status).toBe(200);
+    expect(await published.json()).toMatchObject({ ok: true, sku: "PL-80041", status: "live", isLive: true, goLiveAt: GO_LIVE });
+    expect((JSON.parse(store.get("kb:demo:pelita:launch:PL-80041")!) as LaunchConfig).status).toBe("live");
+    for (const other of ["PL-20055", "PL-20068", "PL-20084"]) expect(store.has(`kb:demo:pelita:launch:${other}`)).toBe(false);
+
+    const live = html(await productPage("PL-80041"));
+    expect(live).toContain('data-pdp-state="live"');
+    expect(live).toContain("Collagen Peptides Powder, 300 g");
+    expect(live).toContain("S$42.90");
+    expect(live).not.toContain("data-promo");
+    expect(live).toContain('src="/images/pelita/PL-80041.png"');
+    expect(live).not.toContain("data-preview-banner");
+    expect(live).not.toContain("Signal 115");
+    expect(live).not.toContain("Pelita ERP");
+
+    const Ops = (await import("@/app/demo/pelita/ops/page")).default;
+    const ops = html(await Ops());
+    expect(ops).toContain("Signal 115 · automated DFI Operation Team handoff");
+  });
+});
+
+describe("PL-20055 Signal 119 additive allocation (ERP row 9)", () => {
+  const sha = (file: string) => createHash("sha256").update(readFileSync(path.join(ROOT, file))).digest("hex");
+  const GO_LIVE = "2026-12-04T09:00:00+08:00";
+  const SIGNAL_101_STORES = [
+    "Ridge Pharmacy · 4 units",
+    "Harbour Mart · 3 units",
+    "Eastlink Grocery · 3 units",
+    "DC reserve · 2 units",
+    "Pelita Singapore · 0 units",
+    "Northshore Wellness · 0 units",
+    "Online · 0 units",
+  ];
+
+  function opsRow(markup: string, sku: string): string {
+    const start = markup.indexOf(`data-launch-sku="${sku}"`);
+    const next = markup.indexOf('data-launch-sku="', start + 1);
+    return markup.slice(start, next === -1 ? markup.indexOf("</section>", start) : next);
+  }
+
+  it("leaves the Signal 101 lock, catalogue, other packages, and image byte-identical to main", () => {
+    expect(sha("src/lib/demo/pl-20055-package.ts")).toBe("82299c44463555838fb82e7fc2f1a18b51e33d11337fa55f9de3aa1abd293e89");
+    expect(sha("src/lib/demo/pl-20068-package.ts")).toBe("7f81e59b5fd09fd6cfba45bf840eed7ea5865bcc9bbb069c1bd187d0ad9a1917");
+    expect(sha("src/lib/demo/pl-20084-package.ts")).toBe("70df2858b74906624866861f725827ffb0ba69921b75d5b6cb5b892ffcf6506b");
+    expect(sha("src/data/demo-scenario.json")).toBe("781aa364eea722979b9485ba10960fac0fd4d1b845ddcf37ffbcfdda65d557a2");
+    expect(sha("public/images/pelita/PL-20055.png")).toBe("8aa2e13dacbd65b872d021baaada41641c37dc30e34f15041bddb450d886a582");
+  });
+
+  it("keeps the Signal 101 config, stores, promo, title, and go-live exactly as locked", () => {
+    const config = builtinLaunch("PL-20055")!;
+    expect(createHash("sha256").update(JSON.stringify(config)).digest("hex")).toBe("0b59472219b47575d1f02656d24b3da15f1e739fea6c8e56d8f2098470664115");
+    expect(config.title).toBe("Pelita Wellness Magnesium Glycinate 400 mg (90 Capsules)");
+    expect(config.shelfPriceCents).toBe(3290);
+    expect(config.stores).toEqual(SIGNAL_101_STORES);
+    expect(config.goLiveAt).toBe(GO_LIVE);
+    expect(config.promo).toMatchObject({ type: "member_price", memberPriceCents: 2990, startsAt: GO_LIVE, endsAt: "2026-12-18T23:59:59+08:00" });
+    expect(config.memberOffer?.memberPriceCents).toBe(2990);
+    expect(PL20055_SIGNAL.erpRow).toBe(5);
+    expect(PL20055_SIGNAL.id).toBe(101);
+    expect(JSON.stringify(config)).not.toMatch(/Signal 119|erpRow|119/);
+    expect(builtinPackage("PL-20055")).toEqual(config);
+    expect(builtinPackage("PL-20068")!.sku).toBe("PL-20068");
+    expect(builtinPackage("PL-20084")!.sku).toBe("PL-20084");
+  });
+
+  it("is a sidecar, not a second launch config", () => {
+    expect(PL20055_SIGNAL_119).toEqual({
+      id: 119,
+      label: "Signal 119",
+      handoff: "automated DFI Operation Team handoff",
+      supplier: "Evergreen Nutrition",
+      erp: "Pelita ERP",
+      erpRow: 9,
+    });
+    expect(PL20055_SIGNAL_119_ECONOMICS).toEqual({
+      costExGstCents: 1700,
+      shelfInclGstCents: 3290,
+      shelfExGstCents: 3018,
+      gpCents: 1318,
+      gpPct: 43.7,
+      promo: null,
+    });
+    const allocation = signal119Allocation(builtinLaunch("PL-20055")!)!;
+    const adds = Object.fromEntries(allocation.lines.map((line) => [line.key, line.addUnits]));
+    expect(adds).toEqual({
+      "eastlink-grocery": 5,
+      "harbour-mart": 5,
+      "dc-reserve": 2,
+      "ridge-pharmacy": 0,
+      "pelita-sg": 0,
+      "northshore-wellness": 0,
+      online: 0,
+    });
+    expect(allocation.lines.reduce((sum, line) => sum + line.addUnits, 0)).toBe(12);
+    const totals = Object.fromEntries(allocation.lines.map((line) => [line.key, line.totalUnits]));
+    expect(totals).toMatchObject({ "harbour-mart": 8, "eastlink-grocery": 8, "ridge-pharmacy": 4, "dc-reserve": 4 });
+    expect(allocation.lines.find((line) => line.key === "dc-reserve")!.location).toBe("DFI Singapore DC / Jurong");
+    expect(builtinPackage("PL-20055")).not.toHaveProperty("allocationAdd");
+    expect(Object.keys(JSON.parse(JSON.stringify(builtinPackage("PL-20055")))).sort()).not.toContain("allocationAdd");
+  });
+
+  it("keeps the PDP preview and live pages on the Signal 101 stores with no Signal 119 anywhere", async () => {
+    const preview = html(await productPage("PL-20055", true));
+    const pills = [...preview.matchAll(/data-store="([^"]*)"/g)].map((match) => match[1]);
+    expect(pills).toEqual(SIGNAL_101_STORES);
+    for (const gone of ["+5", "+2", "Signal 119", "Signal 101", "ERP row 9", "row 9", "Pelita ERP", "119", "8 units"]) {
+      expect(preview).not.toContain(gone);
+    }
+    expect(preview).not.toContain("data-allocation");
+    expect(preview).toContain("Member S$29.90");
+
+    await goLiveRoute(demoPost("https://x.test/api/demo/pelita/ops/go-live", { sku: "PL-20055" }));
+    const live = html(await productPage("PL-20055"));
+    expect([...live.matchAll(/data-store="([^"]*)"/g)].map((match) => match[1])).toEqual(SIGNAL_101_STORES);
+    expect(live).not.toMatch(/Signal 119|ERP row 9|data-allocation|\+5/);
+  });
+
+  it("shows the Signal 101 row 5 line and the additive Signal 119 row 9 block on the one PL-20055 ops row", async () => {
+    const Ops = (await import("@/app/demo/pelita/ops/page")).default;
+    const ops = html(await Ops());
+
+    expect(ops.match(/data-launch-sku="PL-20055"/g)).toHaveLength(1);
+    expect(ops.match(/data-go-live="PL-20055"/g)).toHaveLength(1);
+    expect(ops.match(/data-allocation="119"/g)).toHaveLength(1);
+    expect(ops).toContain('data-signal-add="119"');
+    expect(ops).not.toContain('data-signal="119"');
+
+    const row = opsRow(ops, "PL-20055");
+    expect(row).toContain('data-signal="101"');
+    expect(row).toContain("Signal 101 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 5");
+    expect(row).toContain("Signal 119 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 9");
+    expect(row).toContain("additive to the locked Signal 101 / ERP row 5 package");
+    expect(row).toContain("Not a first ranging and not a replacement");
+    expect(row).toContain("Go-live 04 Dec 2026, 09:00 SGT");
+    expect(row).toContain("data-price-note");
+    expect(row).toContain("data-draft-push");
+    expect(row).toContain("yuu Member Intro Price S$29.90 incl. 9% GST");
+    expect(row).toContain('data-go-live="PL-20055"');
+    expect(row.indexOf('data-signal="101"')).toBeLessThan(row.indexOf('data-allocation="119"'));
+
+    expect(row).toMatch(/data-allocation-line="eastlink-grocery"[^>]*><span[^>]*>Eastlink Grocery \+5<\/span> · Signal 101 lock 3 \+ Signal 119 add 5 = 8/);
+    expect(row).toMatch(/data-allocation-line="harbour-mart"[^>]*><span[^>]*>Harbour Mart \+5<\/span> · Signal 101 lock 3 \+ Signal 119 add 5 = 8/);
+    expect(row).toMatch(/data-allocation-line="dc-reserve"[^>]*><span[^>]*>DC reserve \+2<\/span> \(DFI Singapore DC \/ Jurong\) · Signal 101 lock 2 \+ Signal 119 add 2 = 4/);
+    expect(row).toContain("Ridge Pharmacy +0 · Signal 101 lock 4 + Signal 119 add 0 = 4");
+    expect(row).toContain("Pelita Singapore +0");
+    expect(row).toContain("Northshore Wellness +0");
+    expect(row).toContain("Online +0");
+    expect(row).toContain("Cost S$17.00 ex GST. Shelf S$32.90 incl. GST (S$30.18 ex, GP S$13.18, 43.7%). No launch promo on this add.");
+    expect(row).toContain("On-shelf 4–7 Dec 2026 SGT. DC by 3 Dec 2026. Signal 101 go-live is unchanged.");
+
+    const other = opsRow(ops, "PL-20068");
+    expect(other).not.toContain("data-allocation");
+    expect(other).not.toContain("Signal 119");
+  });
+
+  it("adds no promo and keeps the Signal 101 yuu intro", async () => {
+    const allocation = signal119Allocation(builtinLaunch("PL-20055")!)!;
+    expect(allocation.economics.promo).toBeNull();
+    expect(JSON.stringify(allocation)).not.toMatch(/29\.90|member_price|memberPrice|yuu/i);
+    const config = builtinLaunch("PL-20055")!;
+    expect(config.promo).toMatchObject({ type: "member_price", memberPriceCents: 2990, label: expect.stringContaining("S$29.90") });
+    const Ops = (await import("@/app/demo/pelita/ops/page")).default;
+    const row = opsRow(html(await Ops()), "PL-20055");
+    const block = row.slice(row.indexOf('data-allocation="119"'), row.indexOf("data-price-note"));
+    expect(block).not.toMatch(/29\.90|yuu|Promo window|Draft only/);
+  });
+
+  it("is not shown for a Redis override that is not the approved Signal 101 package", async () => {
+    store.set("kb:demo:pelita:launch:PL-20055", JSON.stringify(launchBody()));
+    const Ops = (await import("@/app/demo/pelita/ops/page")).default;
+    const overridden = html(await Ops());
+    expect(overridden).toContain('data-launch-sku="PL-20055"');
+    expect(overridden).not.toContain("data-allocation");
+    expect(overridden).not.toContain("Signal 119");
+
+    expect(signal119Allocation(launchBody() as unknown as LaunchConfig)).toBeNull();
+    const reshaped = { ...builtinLaunch("PL-20055")!, stores: ["Harbour Mart · 8 units", "Eastlink Grocery · 8 units", "DC reserve · 4 units", "Ridge Pharmacy · 4 units"] };
+    expect(signal119Allocation(reshaped)).toBeNull();
+    expect(signal119Allocation({ ...builtinLaunch("PL-20055")!, status: "live" })).not.toBeNull();
+  });
+
+  it("never touches Redis, reset, or push sending", () => {
+    const source = readFileSync(path.join(ROOT, "src/lib/demo/pl-20055-signal-119.ts"), "utf8");
+    expect(source).not.toMatch(/fetch\(|sendPush|webpush|launch-store|\/redis|upstash|launchConfigSchema/i);
+    expect(readFileSync(path.join(ROOT, "src/lib/demo/launch-store.ts"), "utf8")).not.toContain("119");
   });
 });
 
@@ -1185,7 +1511,7 @@ describe("PL-20071 Turmeric Curcumin 60 Capsules launch package (Signal 123)", (
   it("shows on ops with ops-only Signal 123, no promo or push draft, and goes live without touching other packages", async () => {
     const Ops = (await import("@/app/demo/pelita/ops/page")).default;
     const ops = html(await Ops());
-    for (const sku of ["PL-20055", "PL-20068", "PL-20084", "PL-20071"]) expect(ops).toContain(`data-launch-sku="${sku}"`);
+    for (const sku of ["PL-20055", "PL-20068", "PL-20084", "PL-80041", "PL-20071"]) expect(ops).toContain(`data-launch-sku="${sku}"`);
     expect(ops).toContain("Signal 111 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 7");
     expect(ops).toContain('data-signal="123"');
     expect(ops).toContain("Signal 123 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 10");
