@@ -38,6 +38,7 @@ import {
 } from "@/lib/demo/pl-20055-signal-119";
 import { PL20068_ECONOMICS, PL20068_RANGING, PL20068_SIGNAL } from "@/lib/demo/pl-20068-package";
 import { PL20084_DC_RESERVE, PL20084_ECONOMICS, PL20084_RANGING, PL20084_SIGNAL } from "@/lib/demo/pl-20084-package";
+import { PL80041_DC_RESERVE, PL80041_ECONOMICS, PL80041_RANGING, PL80041_SIGNAL } from "@/lib/demo/pl-80041-package";
 import { loadScenario } from "@/lib/demo/scenario";
 import { storefrontView } from "@/lib/demo/storefront";
 import { partnerOffers } from "@/lib/demo/yuu-partners";
@@ -348,7 +349,7 @@ describe("POST and GET /api/demo/pelita/launch", () => {
 
     const list = await getLaunch(bearer("https://x.test/api/demo/pelita/launch"));
     const listed = (await list.json()) as { launches: { sku: string }[] };
-    expect(listed.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20084", "WEB-1"]);
+    expect(listed.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20084", "PL-80041", "WEB-1"]);
 
     expect((await getLaunch(bearer("https://x.test/api/demo/pelita/launch?sku=MISSING"))).status).toBe(404);
     expect((await getLaunch(bearer("https://x.test/api/demo/pelita/launch?sku=bad sku"))).status).toBe(400);
@@ -466,7 +467,7 @@ describe("shelf visibility and reset", () => {
 
     const list = await getLaunch(bearer("https://x.test/api/demo/pelita/launch"));
     const body = (await list.json()) as { launches: { sku: string; status: string; isLive: boolean; goLiveAt: string | null }[] };
-    expect(body.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20084"]);
+    expect(body.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20084", "PL-80041"]);
     expect(body.launches[0]).toMatchObject({
       status: "scheduled",
       isLive: false,
@@ -1001,7 +1002,7 @@ describe("PL-20084 Vitamin B Complex 90 Tablets launch package (Signal 111)", ()
   it("shows all three packages on ops with ops-only Signal 111, no promo or push draft, and Go live now", async () => {
     const Ops = (await import("@/app/demo/pelita/ops/page")).default;
     const ops = html(await Ops());
-    for (const sku of ["PL-20055", "PL-20068", "PL-20084"]) expect(ops).toContain(`data-launch-sku="${sku}"`);
+    for (const sku of ["PL-20055", "PL-20068", "PL-20084", "PL-80041"]) expect(ops).toContain(`data-launch-sku="${sku}"`);
     expect(ops).toContain("Signal 101 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 5");
     expect(ops).toContain("Signal 107 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 6");
     expect(ops).toContain('data-signal="111"');
@@ -1048,6 +1049,158 @@ describe("PL-20084 Vitamin B Complex 90 Tablets launch package (Signal 111)", ()
     expect(ops).toContain("Signal 111 · automated DFI Operation Team handoff");
     const afterStart = ops.indexOf('data-launch-sku="PL-20084"');
     expect(ops.slice(afterStart, ops.indexOf("</li>", afterStart))).not.toContain("14.50");
+  });
+});
+
+describe("PL-80041 Collagen Peptides Powder 300 g launch package (Signal 115)", () => {
+  const GO_LIVE = "2026-12-04T09:00:00+08:00";
+
+  it("keeps Signal 115 ops-only and publishes the regular shelf price only", async () => {
+    expect(PL80041_SIGNAL).toEqual({
+      id: 115,
+      label: "Signal 115",
+      handoff: "automated DFI Operation Team handoff",
+      supplier: "Calmleaf Wellness",
+      erp: "Pelita ERP",
+      erpRow: 8,
+    });
+    expect(PL20084_SIGNAL.erpRow).toBe(7);
+    expect(builtinLaunch("PL-80041")).toBeNull();
+    expect(builtinPackage("PL-20084")!.supplier).toBe("Evergreen Nutrition");
+
+    const config = builtinPackage("PL-80041")!;
+    expect(config).toMatchObject({
+      sku: "PL-80041",
+      title: "Collagen Peptides Powder, 300 g",
+      subtitle: "Collagen peptides powder from Calmleaf Wellness. 300 g per pouch.",
+      longCopy: "Collagen Peptides powder in a 300 g pouch. Now at Harbour Mart, Ridge Pharmacy and Eastlink Grocery.",
+      bullets: ["300 g per pouch", "Take as directed on the label"],
+      size: "300 g",
+      supplier: "Calmleaf Wellness",
+      imageUrl: "/images/pelita/PL-80041.png",
+      shelfPriceCents: 4290,
+      status: "scheduled",
+      goLiveAt: GO_LIVE,
+      stores: ["Harbour Mart · 4 units", "Ridge Pharmacy · 3 units", "Eastlink Grocery · 3 units"],
+    });
+    expect(JSON.stringify(config)).not.toMatch(/Signal 115|erpRow|Pelita ERP|DFI Operation|Jurong|Evergreen|Coral Bay/);
+    expect(JSON.stringify(config)).not.toMatch(/\b(skin|joint|hair|beauty|clinical|cure|treat|prevent|certified|doctor|energy|flavour|type)\b/i);
+    expect(config.promo).toBeUndefined();
+    expect(config.memberOffer).toBeUndefined();
+    expect(JSON.stringify(config)).not.toMatch(/member|promo|intro|usual|limit|Dec\b|Targeted|New at Harbour|draft|push/i);
+    expect(JSON.stringify(PL80041_ECONOMICS)).not.toMatch(/promo/);
+
+    expect(PL80041_ECONOMICS).toMatchObject({
+      gstPct: 9,
+      unitCostExGstCents: 2455,
+      unitCostInclGstCents: 2676,
+      regular: { inclGstCents: 4290, exGstCents: 3936, gpCents: 1481, gpPct: 37.6 },
+    });
+    expect(Math.round(2455 * 1.09)).toBe(2676);
+    expect(Math.round(4290 / 1.09)).toBe(3936);
+    expect(3936 - 2455).toBe(1481);
+    expect(Math.round(((4290 / 1.09 - 2455) / (4290 / 1.09)) * 1000) / 10).toBe(37.6);
+
+    expect(PL80041_RANGING).toMatchObject({ "harbour-mart": 4, "ridge-pharmacy": 3, "eastlink-grocery": 3, "dc-reserve": 2, "pelita-sg": 0, "northshore-wellness": 0, online: 0 });
+    expect(PL80041_DC_RESERVE).toEqual({ units: 2, location: "DFI Singapore DC / Jurong" });
+  });
+
+  it("leaves the catalogue record alone and uses Calmleaf Wellness from the launch config", async () => {
+    const item = loadScenario().catalogue.find((row) => row.id === "PL-80041")!;
+    expect(item.supplier).toBe("Calmleaf Wellness");
+    expect(item.price).toBe(42.9);
+    expect(item.stock).toEqual({ status: "unlisted", qty: 0 });
+    expect(builtinPackage("PL-80041")!.supplier).toBe("Calmleaf Wellness");
+  });
+
+  it("ships the packshot image byte for byte", async () => {
+    const { createHash } = await import("node:crypto");
+    const bytes = readFileSync(path.join(ROOT, "public/images/pelita/PL-80041.png"));
+    expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    expect(bytes.readUInt32BE(16)).toBe(1024);
+    expect(bytes.readUInt32BE(20)).toBe(1024);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe("298e934237c363e43db627caffd665778e83f30c16a9c03452d2fab81c09b33c");
+    const source = readFileSync(path.join(ROOT, "src/lib/demo/pl-80041-package.ts"), "utf8");
+    expect(source).not.toMatch(/memberPriceCents|member_price|DRAFT_PUSH|New at Harbour/);
+    expect(source).toContain("illustrative Pelita Wellness pouch, not Calmleaf supplier photography");
+  });
+
+  it("previews on the PDP for shoppers without any signal metadata and stays hidden until go-live", async () => {
+    await expect(productPage("PL-80041")).rejects.toMatchObject({ digest: expect.stringContaining("404") });
+
+    const preview = html(await productPage("PL-80041", true));
+    expect(preview).toContain("Collagen Peptides Powder, 300 g");
+    expect(preview).toContain("Collagen peptides powder from Calmleaf Wellness. 300 g per pouch.");
+    expect(preview).toContain("Collagen Peptides powder in a 300 g pouch. Now at Harbour Mart, Ridge Pharmacy and Eastlink Grocery.");
+    expect(preview).toContain("300 g per pouch");
+    expect(preview).toContain("Take as directed on the label");
+    expect(preview).toContain("Calmleaf Wellness");
+    expect(preview).toContain("S$42.90");
+    expect(preview).toContain("S$39.36 ex GST");
+    for (const gone of ["usual", "intro price", "Intro Price", "Member S$", "limit 2", "Limit 2", "Promo window", "data-promo", "Targeted", "18 Dec", "New at Harbour", "yuu intro price"]) {
+      expect(preview).not.toContain(gone);
+    }
+    const main = preview.slice(preview.indexOf("<main"));
+    expect(main.match(/S\$\d+\.\d{2}/g)!.filter((price) => price !== "S$42.90" && price !== "S$39.36")).toEqual([]);
+    expect(preview).toContain("Scheduled to go live 04 Dec 2026, 09:00 SGT");
+    expect(preview).toContain('src="/images/pelita/PL-80041.png"');
+    expect(preview).toContain("data-product-image");
+    expect(preview).toContain('data-store="Harbour Mart · 4 units"');
+    expect(preview).toContain('data-store="Ridge Pharmacy · 3 units"');
+    expect(preview).toContain('data-store="Eastlink Grocery · 3 units"');
+    expect((preview.match(/data-store=/g) ?? []).length).toBe(3);
+    for (const hidden of ["Pelita Singapore", "Northshore Wellness", "Online ·", "DC reserve", "Jurong"]) {
+      expect(preview).not.toContain(hidden);
+    }
+    expect(preview).not.toContain("Signal 115");
+    expect(preview).not.toContain("Pelita ERP");
+    expect(preview).not.toContain("DFI Operation");
+    expect(preview).not.toContain("row 8");
+    expect(preview).not.toMatch(/Evergreen|Coral Bay/);
+  });
+
+  it("shows all four packages on ops with ops-only Signal 115, no promo or push draft, and Go live now", async () => {
+    const Ops = (await import("@/app/demo/pelita/ops/page")).default;
+    const ops = html(await Ops());
+    expect(ops).toContain('data-launch-sku="PL-80041"');
+    expect(ops).toContain('data-signal="115"');
+    expect(ops).toContain("Signal 115 · automated DFI Operation Team handoff · Calmleaf Wellness / Pelita ERP row 8");
+    expect(ops).toContain("Collagen Peptides Powder, 300 g");
+    expect(ops).toContain('data-go-live="PL-80041"');
+    expect(ops).toContain('href="/pelita/product/PL-80041?preview=1"');
+    expect(ops).toContain("S$42.90 incl. 9% GST (S$39.36 ex GST). Regular shelf price, no promotion.");
+
+    const rowStart = ops.indexOf('data-launch-sku="PL-80041"');
+    const row = ops.slice(rowStart, ops.indexOf("</li>", rowStart));
+    expect(row).toContain("Calmleaf Wellness");
+    expect(row).toContain("S$42.90");
+    for (const gone of ["usual", "ntro price", "Limit 2", "limit 2", "Promo window", "data-draft-push", "Draft only", "New at Harbour", "Targeted", "Member S$"]) {
+      expect(row).not.toContain(gone);
+    }
+    expect(ops).not.toMatch(/<button[^>]*>[^<]*Send/);
+    expect(readFileSync(path.join(ROOT, "src/lib/demo/pl-80041-package.ts"), "utf8")).not.toMatch(/fetch\(|sendPush|webpush/i);
+  });
+
+  it("goes live now from ops and then shows to shoppers with no signal metadata", async () => {
+    const published = await goLiveRoute(demoPost("https://x.test/api/demo/pelita/ops/go-live", { sku: "PL-80041" }));
+    expect(published.status).toBe(200);
+    expect(await published.json()).toMatchObject({ ok: true, sku: "PL-80041", status: "live", isLive: true, goLiveAt: GO_LIVE });
+    expect((JSON.parse(store.get("kb:demo:pelita:launch:PL-80041")!) as LaunchConfig).status).toBe("live");
+    for (const other of ["PL-20055", "PL-20068", "PL-20084"]) expect(store.has(`kb:demo:pelita:launch:${other}`)).toBe(false);
+
+    const live = html(await productPage("PL-80041"));
+    expect(live).toContain('data-pdp-state="live"');
+    expect(live).toContain("Collagen Peptides Powder, 300 g");
+    expect(live).toContain("S$42.90");
+    expect(live).not.toContain("data-promo");
+    expect(live).toContain('src="/images/pelita/PL-80041.png"');
+    expect(live).not.toContain("data-preview-banner");
+    expect(live).not.toContain("Signal 115");
+    expect(live).not.toContain("Pelita ERP");
+
+    const Ops = (await import("@/app/demo/pelita/ops/page")).default;
+    const ops = html(await Ops());
+    expect(ops).toContain("Signal 115 · automated DFI Operation Team handoff");
   });
 });
 
