@@ -28,7 +28,7 @@ describe("demo scenario fixture", () => {
       "PL-30017",
     ]);
     const partnerOnly = [
-      ["PL-20068", "Zinc 25 mg", "60 tablets", 14.9, "Coral Bay Nutrition", "zinc"],
+      ["PL-20068", "Zinc 25 mg", "60 tablets", 14.9, "Evergreen Nutrition", "zinc"],
       ["PL-20071", "Turmeric curcumin", "60 capsules", 24.5, "Evergreen Nutrition", "turmeric"],
       ["PL-20084", "Vitamin B complex", "90 tablets", 16.5, "Coral Bay Nutrition", "bcomplex"],
       ["PL-80041", "Collagen peptides powder", "300 g", 42.9, "Calmleaf Wellness", "collagen"],
