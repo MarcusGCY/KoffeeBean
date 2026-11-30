@@ -1,5 +1,6 @@
-import type { DraftPush, LaunchConfig, LaunchSignalMeta } from "./launch";
+import type { AdditiveAllocation, DraftPush, LaunchConfig, LaunchSignalMeta } from "./launch";
 import * as pl20055 from "./pl-20055-package";
+import { signal119Allocation } from "./pl-20055-signal-119";
 import * as pl20068 from "./pl-20068-package";
 import * as pl20084 from "./pl-20084-package";
 import * as pl80041 from "./pl-80041-package";
@@ -47,8 +48,9 @@ export function scheduleExtras(value: LaunchConfig): {
   draftPush: DraftPush | null;
   priceNote: string | null;
   signal: LaunchSignalMeta | null;
+  allocationAdd?: AdditiveAllocation | null;
 } {
-  if (pl20055.isApprovedPl20055(value)) return pl20055.scheduleExtras(value);
+  if (pl20055.isApprovedPl20055(value)) return { ...pl20055.scheduleExtras(value), allocationAdd: signal119Allocation(value) };
   if (pl20068.isApprovedPl20068(value)) return pl20068.scheduleExtras(value);
   if (pl20084.isApprovedPl20084(value)) return pl20084.scheduleExtras(value);
   return pl80041.scheduleExtras(value);

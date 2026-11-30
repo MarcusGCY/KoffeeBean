@@ -1,5 +1,6 @@
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,6 +31,11 @@ import {
 import { applyLaunchConfigs, applyLaunchesToPartners, resolveProductPage } from "@/lib/demo/launch-view";
 import { builtinLaunch as builtinPackage } from "@/lib/demo/launch-packages";
 import { PL20055_SIGNAL, builtinLaunch } from "@/lib/demo/pl-20055-package";
+import {
+  PL20055_SIGNAL_119,
+  PL20055_SIGNAL_119_ECONOMICS,
+  signal119Allocation,
+} from "@/lib/demo/pl-20055-signal-119";
 import { PL20068_ECONOMICS, PL20068_RANGING, PL20068_SIGNAL } from "@/lib/demo/pl-20068-package";
 import { PL20084_DC_RESERVE, PL20084_ECONOMICS, PL20084_RANGING, PL20084_SIGNAL } from "@/lib/demo/pl-20084-package";
 import { PL80041_DC_RESERVE, PL80041_ECONOMICS, PL80041_RANGING, PL80041_SIGNAL } from "@/lib/demo/pl-80041-package";
@@ -1195,5 +1201,172 @@ describe("PL-80041 Collagen Peptides Powder 300 g launch package (Signal 115)", 
     const Ops = (await import("@/app/demo/pelita/ops/page")).default;
     const ops = html(await Ops());
     expect(ops).toContain("Signal 115 · automated DFI Operation Team handoff");
+  });
+});
+
+describe("PL-20055 Signal 119 additive allocation (ERP row 9)", () => {
+  const sha = (file: string) => createHash("sha256").update(readFileSync(path.join(ROOT, file))).digest("hex");
+  const GO_LIVE = "2026-12-04T09:00:00+08:00";
+  const SIGNAL_101_STORES = [
+    "Ridge Pharmacy · 4 units",
+    "Harbour Mart · 3 units",
+    "Eastlink Grocery · 3 units",
+    "DC reserve · 2 units",
+    "Pelita Singapore · 0 units",
+    "Northshore Wellness · 0 units",
+    "Online · 0 units",
+  ];
+
+  function opsRow(markup: string, sku: string): string {
+    const start = markup.indexOf(`data-launch-sku="${sku}"`);
+    const next = markup.indexOf('data-launch-sku="', start + 1);
+    return markup.slice(start, next === -1 ? markup.indexOf("</section>", start) : next);
+  }
+
+  it("leaves the Signal 101 lock, catalogue, other packages, and image byte-identical to main", () => {
+    expect(sha("src/lib/demo/pl-20055-package.ts")).toBe("82299c44463555838fb82e7fc2f1a18b51e33d11337fa55f9de3aa1abd293e89");
+    expect(sha("src/lib/demo/pl-20068-package.ts")).toBe("7f81e59b5fd09fd6cfba45bf840eed7ea5865bcc9bbb069c1bd187d0ad9a1917");
+    expect(sha("src/lib/demo/pl-20084-package.ts")).toBe("70df2858b74906624866861f725827ffb0ba69921b75d5b6cb5b892ffcf6506b");
+    expect(sha("src/data/demo-scenario.json")).toBe("781aa364eea722979b9485ba10960fac0fd4d1b845ddcf37ffbcfdda65d557a2");
+    expect(sha("public/images/pelita/PL-20055.png")).toBe("8aa2e13dacbd65b872d021baaada41641c37dc30e34f15041bddb450d886a582");
+  });
+
+  it("keeps the Signal 101 config, stores, promo, title, and go-live exactly as locked", () => {
+    const config = builtinLaunch("PL-20055")!;
+    expect(createHash("sha256").update(JSON.stringify(config)).digest("hex")).toBe("0b59472219b47575d1f02656d24b3da15f1e739fea6c8e56d8f2098470664115");
+    expect(config.title).toBe("Pelita Wellness Magnesium Glycinate 400 mg (90 Capsules)");
+    expect(config.shelfPriceCents).toBe(3290);
+    expect(config.stores).toEqual(SIGNAL_101_STORES);
+    expect(config.goLiveAt).toBe(GO_LIVE);
+    expect(config.promo).toMatchObject({ type: "member_price", memberPriceCents: 2990, startsAt: GO_LIVE, endsAt: "2026-12-18T23:59:59+08:00" });
+    expect(config.memberOffer?.memberPriceCents).toBe(2990);
+    expect(PL20055_SIGNAL.erpRow).toBe(5);
+    expect(PL20055_SIGNAL.id).toBe(101);
+    expect(JSON.stringify(config)).not.toMatch(/Signal 119|erpRow|119/);
+    expect(builtinPackage("PL-20055")).toEqual(config);
+    expect(builtinPackage("PL-20068")!.sku).toBe("PL-20068");
+    expect(builtinPackage("PL-20084")!.sku).toBe("PL-20084");
+  });
+
+  it("is a sidecar, not a second launch config", () => {
+    expect(PL20055_SIGNAL_119).toEqual({
+      id: 119,
+      label: "Signal 119",
+      handoff: "automated DFI Operation Team handoff",
+      supplier: "Evergreen Nutrition",
+      erp: "Pelita ERP",
+      erpRow: 9,
+    });
+    expect(PL20055_SIGNAL_119_ECONOMICS).toEqual({
+      costExGstCents: 1700,
+      shelfInclGstCents: 3290,
+      shelfExGstCents: 3018,
+      gpCents: 1318,
+      gpPct: 43.7,
+      promo: null,
+    });
+    const allocation = signal119Allocation(builtinLaunch("PL-20055")!)!;
+    const adds = Object.fromEntries(allocation.lines.map((line) => [line.key, line.addUnits]));
+    expect(adds).toEqual({
+      "eastlink-grocery": 5,
+      "harbour-mart": 5,
+      "dc-reserve": 2,
+      "ridge-pharmacy": 0,
+      "pelita-sg": 0,
+      "northshore-wellness": 0,
+      online: 0,
+    });
+    expect(allocation.lines.reduce((sum, line) => sum + line.addUnits, 0)).toBe(12);
+    const totals = Object.fromEntries(allocation.lines.map((line) => [line.key, line.totalUnits]));
+    expect(totals).toMatchObject({ "harbour-mart": 8, "eastlink-grocery": 8, "ridge-pharmacy": 4, "dc-reserve": 4 });
+    expect(allocation.lines.find((line) => line.key === "dc-reserve")!.location).toBe("DFI Singapore DC / Jurong");
+    expect(builtinPackage("PL-20055")).not.toHaveProperty("allocationAdd");
+    expect(Object.keys(JSON.parse(JSON.stringify(builtinPackage("PL-20055")))).sort()).not.toContain("allocationAdd");
+  });
+
+  it("keeps the PDP preview and live pages on the Signal 101 stores with no Signal 119 anywhere", async () => {
+    const preview = html(await productPage("PL-20055", true));
+    const pills = [...preview.matchAll(/data-store="([^"]*)"/g)].map((match) => match[1]);
+    expect(pills).toEqual(SIGNAL_101_STORES);
+    for (const gone of ["+5", "+2", "Signal 119", "Signal 101", "ERP row 9", "row 9", "Pelita ERP", "119", "8 units"]) {
+      expect(preview).not.toContain(gone);
+    }
+    expect(preview).not.toContain("data-allocation");
+    expect(preview).toContain("Member S$29.90");
+
+    await goLiveRoute(demoPost("https://x.test/api/demo/pelita/ops/go-live", { sku: "PL-20055" }));
+    const live = html(await productPage("PL-20055"));
+    expect([...live.matchAll(/data-store="([^"]*)"/g)].map((match) => match[1])).toEqual(SIGNAL_101_STORES);
+    expect(live).not.toMatch(/Signal 119|ERP row 9|data-allocation|\+5/);
+  });
+
+  it("shows the Signal 101 row 5 line and the additive Signal 119 row 9 block on the one PL-20055 ops row", async () => {
+    const Ops = (await import("@/app/demo/pelita/ops/page")).default;
+    const ops = html(await Ops());
+
+    expect(ops.match(/data-launch-sku="PL-20055"/g)).toHaveLength(1);
+    expect(ops.match(/data-go-live="PL-20055"/g)).toHaveLength(1);
+    expect(ops.match(/data-allocation="119"/g)).toHaveLength(1);
+    expect(ops).toContain('data-signal-add="119"');
+    expect(ops).not.toContain('data-signal="119"');
+
+    const row = opsRow(ops, "PL-20055");
+    expect(row).toContain('data-signal="101"');
+    expect(row).toContain("Signal 101 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 5");
+    expect(row).toContain("Signal 119 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 9");
+    expect(row).toContain("additive to the locked Signal 101 / ERP row 5 package");
+    expect(row).toContain("Not a first ranging and not a replacement");
+    expect(row).toContain("Go-live 04 Dec 2026, 09:00 SGT");
+    expect(row).toContain("data-price-note");
+    expect(row).toContain("data-draft-push");
+    expect(row).toContain("yuu Member Intro Price S$29.90 incl. 9% GST");
+    expect(row).toContain('data-go-live="PL-20055"');
+    expect(row.indexOf('data-signal="101"')).toBeLessThan(row.indexOf('data-allocation="119"'));
+
+    expect(row).toMatch(/data-allocation-line="eastlink-grocery"[^>]*><span[^>]*>Eastlink Grocery \+5<\/span> · Signal 101 lock 3 \+ Signal 119 add 5 = 8/);
+    expect(row).toMatch(/data-allocation-line="harbour-mart"[^>]*><span[^>]*>Harbour Mart \+5<\/span> · Signal 101 lock 3 \+ Signal 119 add 5 = 8/);
+    expect(row).toMatch(/data-allocation-line="dc-reserve"[^>]*><span[^>]*>DC reserve \+2<\/span> \(DFI Singapore DC \/ Jurong\) · Signal 101 lock 2 \+ Signal 119 add 2 = 4/);
+    expect(row).toContain("Ridge Pharmacy +0 · Signal 101 lock 4 + Signal 119 add 0 = 4");
+    expect(row).toContain("Pelita Singapore +0");
+    expect(row).toContain("Northshore Wellness +0");
+    expect(row).toContain("Online +0");
+    expect(row).toContain("Cost S$17.00 ex GST. Shelf S$32.90 incl. GST (S$30.18 ex, GP S$13.18, 43.7%). No launch promo on this add.");
+    expect(row).toContain("On-shelf 4–7 Dec 2026 SGT. DC by 3 Dec 2026. Signal 101 go-live is unchanged.");
+
+    const other = opsRow(ops, "PL-20068");
+    expect(other).not.toContain("data-allocation");
+    expect(other).not.toContain("Signal 119");
+  });
+
+  it("adds no promo and keeps the Signal 101 yuu intro", async () => {
+    const allocation = signal119Allocation(builtinLaunch("PL-20055")!)!;
+    expect(allocation.economics.promo).toBeNull();
+    expect(JSON.stringify(allocation)).not.toMatch(/29\.90|member_price|memberPrice|yuu/i);
+    const config = builtinLaunch("PL-20055")!;
+    expect(config.promo).toMatchObject({ type: "member_price", memberPriceCents: 2990, label: expect.stringContaining("S$29.90") });
+    const Ops = (await import("@/app/demo/pelita/ops/page")).default;
+    const row = opsRow(html(await Ops()), "PL-20055");
+    const block = row.slice(row.indexOf('data-allocation="119"'), row.indexOf("data-price-note"));
+    expect(block).not.toMatch(/29\.90|yuu|Promo window|Draft only/);
+  });
+
+  it("is not shown for a Redis override that is not the approved Signal 101 package", async () => {
+    store.set("kb:demo:pelita:launch:PL-20055", JSON.stringify(launchBody()));
+    const Ops = (await import("@/app/demo/pelita/ops/page")).default;
+    const overridden = html(await Ops());
+    expect(overridden).toContain('data-launch-sku="PL-20055"');
+    expect(overridden).not.toContain("data-allocation");
+    expect(overridden).not.toContain("Signal 119");
+
+    expect(signal119Allocation(launchBody() as unknown as LaunchConfig)).toBeNull();
+    const reshaped = { ...builtinLaunch("PL-20055")!, stores: ["Harbour Mart · 8 units", "Eastlink Grocery · 8 units", "DC reserve · 4 units", "Ridge Pharmacy · 4 units"] };
+    expect(signal119Allocation(reshaped)).toBeNull();
+    expect(signal119Allocation({ ...builtinLaunch("PL-20055")!, status: "live" })).not.toBeNull();
+  });
+
+  it("never touches Redis, reset, or push sending", () => {
+    const source = readFileSync(path.join(ROOT, "src/lib/demo/pl-20055-signal-119.ts"), "utf8");
+    expect(source).not.toMatch(/fetch\(|sendPush|webpush|launch-store|\/redis|upstash|launchConfigSchema/i);
+    expect(readFileSync(path.join(ROOT, "src/lib/demo/launch-store.ts"), "utf8")).not.toContain("119");
   });
 });
