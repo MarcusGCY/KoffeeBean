@@ -36,12 +36,12 @@ function AllocationAdd({ allocation }: { allocation: AdditiveAllocation }) {
             <span className="font-bold">
               {line.store} +{line.addUnits}
             </span>
-            {line.location ? ` (${line.location})` : ""} · Signal 101 lock {line.lockUnits} + Signal 119 add {line.addUnits} = {line.totalUnits}
+            {line.location ? ` (${line.location})` : ""} · Signal 101 lock {line.lockUnits} + {signal.label} add {line.addUnits} = {line.totalUnits}
           </li>
         ))}
         {unchanged.map((line) => (
           <li key={line.key} data-allocation-line={line.key}>
-            {line.store} +0 · Signal 101 lock {line.lockUnits} + Signal 119 add 0 = {line.totalUnits}
+            {line.store} +0 · Signal 101 lock {line.lockUnits} + {signal.label} add 0 = {line.totalUnits}
           </li>
         ))}
       </ul>
@@ -101,6 +101,7 @@ export function PelitaLaunchSchedule({ rows }: { rows: LaunchScheduleRow[] }) {
                 </p>
               )}
               {row.allocationAdd && <AllocationAdd allocation={row.allocationAdd} />}
+              {row.allocationAdd127 && <AllocationAdd allocation={row.allocationAdd127} />}
               {row.priceNote && <p data-price-note className="mt-2 max-w-3xl text-base text-ink-2">{row.priceNote}</p>}
               {row.draftPush && (
                 <aside data-draft-push className="mt-3 rounded-md border border-dashed border-ink bg-[#f8fafc] px-4 py-3">

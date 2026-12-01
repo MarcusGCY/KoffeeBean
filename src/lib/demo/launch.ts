@@ -320,6 +320,7 @@ export type LaunchScheduleRow = {
   priceNote?: string | null;
   signal?: LaunchSignalMeta | null;
   allocationAdd?: AdditiveAllocation | null;
+  allocationAdd127?: AdditiveAllocation | null;
 };
 
 export function toScheduleRow(config: LaunchConfig, now = Date.now()): LaunchScheduleRow {
