@@ -46,6 +46,13 @@ import {
 } from "@/lib/demo/pl-20071-package";
 import { PL20084_DC_RESERVE, PL20084_ECONOMICS, PL20084_RANGING, PL20084_SIGNAL } from "@/lib/demo/pl-20084-package";
 import { PL80041_DC_RESERVE, PL80041_ECONOMICS, PL80041_RANGING, PL80041_SIGNAL } from "@/lib/demo/pl-80041-package";
+import {
+  PL80053_DC_RESERVE,
+  PL80053_ECONOMICS,
+  PL80053_ON_SHELF_NOTE,
+  PL80053_RANGING,
+  PL80053_SIGNAL,
+} from "@/lib/demo/pl-80053-package";
 import { loadScenario } from "@/lib/demo/scenario";
 import { storefrontView } from "@/lib/demo/storefront";
 import { partnerOffers } from "@/lib/demo/yuu-partners";
@@ -356,7 +363,7 @@ describe("POST and GET /api/demo/pelita/launch", () => {
 
     const list = await getLaunch(bearer("https://x.test/api/demo/pelita/launch"));
     const listed = (await list.json()) as { launches: { sku: string }[] };
-    expect(listed.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20071", "PL-20084", "PL-80041", "WEB-1"]);
+    expect(listed.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20071", "PL-20084", "PL-80041", "PL-80053", "WEB-1"]);
 
     expect((await getLaunch(bearer("https://x.test/api/demo/pelita/launch?sku=MISSING"))).status).toBe(404);
     expect((await getLaunch(bearer("https://x.test/api/demo/pelita/launch?sku=bad sku"))).status).toBe(400);
@@ -474,7 +481,7 @@ describe("shelf visibility and reset", () => {
 
     const list = await getLaunch(bearer("https://x.test/api/demo/pelita/launch"));
     const body = (await list.json()) as { launches: { sku: string; status: string; isLive: boolean; goLiveAt: string | null }[] };
-    expect(body.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20071", "PL-20084", "PL-80041"]);
+    expect(body.launches.map((row) => row.sku)).toEqual(["PL-20055", "PL-20068", "PL-20071", "PL-20084", "PL-80041", "PL-80053"]);
     expect(body.launches[0]).toMatchObject({
       status: "scheduled",
       isLive: false,
@@ -1538,6 +1545,181 @@ describe("PL-20071 Turmeric Curcumin 60 Capsules launch package (Signal 123)", (
     expect(live).toContain("S$24.50");
     expect(live).not.toContain("data-promo");
     expect(live).not.toContain("Signal 123");
+    expect((live.match(/data-store=/g) ?? []).length).toBe(3);
+  });
+});
+
+describe("PL-80053 Melatonin-free Sleep Gummies 30 Gummies launch package (Signal 131)", () => {
+  const GO_LIVE = "2026-12-04T09:00:00+08:00";
+
+  it("keeps Signal 131 ops-only and publishes the regular shelf price only", async () => {
+    expect(PL80053_SIGNAL).toEqual({
+      id: 131,
+      label: "Signal 131",
+      handoff: "automated DFI Operation Team handoff",
+      supplier: "Evergreen Nutrition",
+      erp: "Pelita ERP",
+      erpRow: 12,
+    });
+    expect(builtinLaunch("PL-80053")).toBeNull();
+
+    const config = builtinPackage("PL-80053")!;
+    expect(config).toMatchObject({
+      sku: "PL-80053",
+      title: "Melatonin-free Sleep Gummies, 30 Gummies",
+      subtitle: "Melatonin-free sleep gummies from Evergreen Nutrition. 30 gummies.",
+      longCopy: "Melatonin-free sleep gummies. 30 gummies. Now at Ridge Pharmacy, Harbour Mart and Eastlink Grocery.",
+      bullets: ["30 gummies", "Take as directed on the label"],
+      size: "30 Gummies",
+      category: "Wellness",
+      supplier: "Evergreen Nutrition",
+      imageUrl: "/images/pelita/PL-80053.png",
+      shelfPriceCents: 1890,
+      status: "scheduled",
+      goLiveAt: GO_LIVE,
+      stores: ["Ridge Pharmacy · 4 units", "Harbour Mart · 3 units", "Eastlink Grocery · 3 units"],
+    });
+    expect(config.promo).toBeUndefined();
+    expect(config.memberOffer).toBeUndefined();
+    expect(config.draftPush).toBeUndefined();
+    expect(Object.keys(config)).not.toEqual(expect.arrayContaining(["promo", "memberOffer", "draftPush", "badge", "limit"]));
+    expect(JSON.stringify(config)).not.toMatch(/Signal 131|erpRow|Pelita ERP|DFI Operation|Jurong|DC reserve|Pelita Singapore|Northshore|Online/);
+    expect(JSON.stringify(config)).not.toMatch(/\d\s?(mg|mcg|µg|iu)\b/i);
+    expect(JSON.stringify(config)).not.toMatch(/member(?!-)|promo|usual|limit|yuu/i);
+    expect(JSON.stringify(PL80053_ECONOMICS)).not.toMatch(/promo/);
+
+    expect(PL80053_ECONOMICS).toMatchObject({
+      gstPct: 9,
+      unitCostExGstCents: 1087,
+      unitCostInclGstCents: 1185,
+      regular: { inclGstCents: 1890, exGstCents: 1734, gpCents: 647, gpPct: 37.3 },
+    });
+    expect(Math.round(1087 * 1.09)).toBe(1185);
+    expect(Math.round(1890 / 1.09)).toBe(1734);
+    expect(1734 - 1087).toBe(647);
+    expect(Math.round((647 / 1734) * 1000) / 10).toBe(37.3);
+  });
+
+  it("locks the ranging at 12 units with the DC reserve ops-only", async () => {
+    expect(PL80053_RANGING).toEqual({
+      "ridge-pharmacy": 4,
+      "harbour-mart": 3,
+      "eastlink-grocery": 3,
+      "dc-reserve": 2,
+      "pelita-sg": 0,
+      "northshore-wellness": 0,
+      online: 0,
+    });
+    expect(Object.values(PL80053_RANGING).reduce((sum, units) => sum + units, 0)).toBe(12);
+    expect(PL80053_DC_RESERVE).toEqual({ units: 2, location: "DFI Singapore DC / Jurong" });
+    expect(PL80053_ON_SHELF_NOTE).toBe("On-shelf 4–7 Dec 2026 SGT; DC by 3 Dec 2026.");
+  });
+
+  it("keeps the catalogue untouched and the launch config supplier on Evergreen", async () => {
+    const { createHash } = await import("node:crypto");
+    const catalogue = readFileSync(path.join(ROOT, "src/data/demo-scenario.json"));
+    expect(createHash("sha256").update(catalogue).digest("hex")).toBe("781aa364eea722979b9485ba10960fac0fd4d1b845ddcf37ffbcfdda65d557a2");
+    const item = loadScenario().catalogue.find((row) => row.id === "PL-80053")!;
+    expect(item).toMatchObject({
+      name: "Melatonin-free sleep gummies",
+      size: "30 gummies",
+      price: 18.9,
+      promo: null,
+      memberPrice: null,
+      stock: { status: "unlisted", qty: 0 },
+      supplier: "Calmleaf Wellness",
+    });
+    expect(builtinPackage("PL-80053")!.supplier).toBe("Evergreen Nutrition");
+  });
+
+  it("does not change the extras of the other packages", async () => {
+    const { scheduleExtras, packagePriceNote } = await import("@/lib/demo/launch-packages");
+    expect(scheduleExtras(builtinPackage("PL-20084")!).signal?.id).toBe(111);
+    expect(scheduleExtras(builtinPackage("PL-20068")!).signal?.id).toBe(107);
+    expect(scheduleExtras(builtinPackage("PL-20055")!).signal?.id).toBe(101);
+    expect(scheduleExtras(builtinPackage("PL-20071")!).signal?.id).toBe(123);
+    expect(scheduleExtras(builtinPackage("PL-80053")!)).toEqual({
+      draftPush: null,
+      priceNote: "S$18.90 incl. 9% GST (S$17.34 ex GST). Regular shelf price, no promotion.",
+      signal: PL80053_SIGNAL,
+    });
+    expect(packagePriceNote(builtinPackage("PL-20084")!)).toContain("S$16.50");
+    expect(packagePriceNote(builtinPackage("PL-20071")!)).toContain("S$24.50");
+    expect(scheduleExtras({ ...builtinPackage("PL-80053")!, sku: "PL-99999" })).toEqual({ draftPush: null, priceNote: null, signal: null });
+  });
+
+  it("ships the packshot and package source byte for byte", async () => {
+    const { createHash } = await import("node:crypto");
+    const bytes = readFileSync(path.join(ROOT, "public/images/pelita/PL-80053.png"));
+    expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    expect(bytes.readUInt32BE(16)).toBe(1024);
+    expect(bytes.readUInt32BE(20)).toBe(1024);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe("f2e8fc3843a96752c57750089e4e474bbe7aa0c95986de48e9939d0bcceb89dc");
+    const sourceBytes = readFileSync(path.join(ROOT, "src/lib/demo/pl-80053-package.ts"));
+    expect(createHash("sha256").update(sourceBytes).digest("hex")).toBe("d527e05ca13e2f008cfef20eb42746ae7785f3707106b408e106eadf38a9dbf6");
+    const source = sourceBytes.toString("utf8");
+    expect(source).not.toMatch(/memberPriceCents|member_price|DRAFT_PUSH|\bpromo:|memberOffer:|draftPush: \{/);
+    expect(source).toContain("illustrative Pelita Wellness packaging, not Evergreen supplier photography");
+  });
+
+  it("previews on the PDP with only the three ranged store pills and stays hidden until go-live", async () => {
+    await expect(productPage("PL-80053")).rejects.toMatchObject({ digest: expect.stringContaining("404") });
+
+    const preview = html(await productPage("PL-80053", true));
+    expect(preview).toContain("Melatonin-free Sleep Gummies, 30 Gummies");
+    expect(preview).toContain("Melatonin-free sleep gummies from Evergreen Nutrition. 30 gummies.");
+    expect(preview).toContain("Melatonin-free sleep gummies. 30 gummies. Now at Ridge Pharmacy, Harbour Mart and Eastlink Grocery.");
+    expect(preview).toContain("Take as directed on the label");
+    expect(preview).toContain("Evergreen Nutrition");
+    expect(preview).toContain("S$18.90");
+    expect(preview).toContain("S$17.34 ex GST");
+    for (const gone of ["usual", "intro price", "Intro Price", "Member S$", "limit", "Limit", "Promo window", "data-promo", "Targeted"]) {
+      expect(preview).not.toContain(gone);
+    }
+    expect(preview).toContain("Scheduled to go live 04 Dec 2026, 09:00 SGT");
+    expect(preview).toContain('src="/images/pelita/PL-80053.png"');
+    expect(preview).toContain("data-product-image");
+    expect(preview).toContain('data-store="Ridge Pharmacy · 4 units"');
+    expect(preview).toContain('data-store="Harbour Mart · 3 units"');
+    expect(preview).toContain('data-store="Eastlink Grocery · 3 units"');
+    expect((preview.match(/data-store=/g) ?? []).length).toBe(3);
+    expect(preview).not.toMatch(/\+\s?0|· 0 units/);
+    for (const hidden of ["Pelita Singapore", "Northshore Wellness", "Online ·", "DC reserve", "Jurong", "Signal 131", "Pelita ERP", "DFI Operation", "row 12", "Calmleaf"]) {
+      expect(preview).not.toContain(hidden);
+    }
+  });
+
+  it("shows on ops with ops-only Signal 131, no promo or push draft, and goes live without touching other packages", async () => {
+    const Ops = (await import("@/app/demo/pelita/ops/page")).default;
+    const ops = html(await Ops());
+    for (const sku of ["PL-20055", "PL-20068", "PL-20084", "PL-80041", "PL-20071", "PL-80053"]) expect(ops).toContain(`data-launch-sku="${sku}"`);
+    expect(ops).toContain("Signal 111 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 7");
+    expect(ops).toContain("Signal 123 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 10");
+    expect(ops).toContain('data-signal="131"');
+    expect(ops).toContain("Signal 131 · automated DFI Operation Team handoff · Evergreen Nutrition / Pelita ERP row 12");
+    expect(ops).toContain('href="/pelita/product/PL-80053?preview=1"');
+    expect(ops).toContain("S$18.90 incl. 9% GST (S$17.34 ex GST)");
+
+    const rowStart = ops.indexOf('data-launch-sku="PL-80053"');
+    const row = ops.slice(rowStart, ops.indexOf("</li>", rowStart));
+    expect(row).toContain("Go-live 04 Dec 2026, 09:00 SGT");
+    expect(row).toContain("Evergreen Nutrition");
+    for (const gone of ["usual", "ntro price", "Limit", "limit", "Promo window", "data-draft-push", "Draft only", "Targeted"]) {
+      expect(row).not.toContain(gone);
+    }
+
+    const published = await goLiveRoute(demoPost("https://x.test/api/demo/pelita/ops/go-live", { sku: "PL-80053" }));
+    expect(published.status).toBe(200);
+    expect(await published.json()).toMatchObject({ ok: true, sku: "PL-80053", status: "live", isLive: true, goLiveAt: GO_LIVE });
+    for (const other of ["PL-20055", "PL-20068", "PL-20071", "PL-20084", "PL-80041"]) {
+      expect(store.has(`kb:demo:pelita:launch:${other}`)).toBe(false);
+    }
+
+    const live = html(await productPage("PL-80053"));
+    expect(live).toContain('data-pdp-state="live"');
+    expect(live).toContain("S$18.90");
+    expect(live).not.toContain("data-promo");
+    expect(live).not.toContain("Signal 131");
     expect((live.match(/data-store=/g) ?? []).length).toBe(3);
   });
 });
